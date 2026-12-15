@@ -58,6 +58,15 @@ Actions cron).
 - Tests mock **all** HTTP calls (`responses` library or `unittest.mock`).
   No test should ever hit a real API.
 
+## Keeping the schedule alive
+
+GitHub disables scheduled workflows in public repos after 60 days with no
+repository activity; that silently stopped the digest after 2026-09-21.
+The workflow's `keepalive` job commits a timestamp to `.github/keepalive`
+on scheduled runs once the last commit is 45 days old. Don't remove it, and
+don't replace it with an enable/disable API toggle (reported not to reset
+the 60-day clock).
+
 ## Explicitly out of scope (do not build)
 
 - No MCP server.
