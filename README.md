@@ -127,6 +127,13 @@ the variables another way.
   That requires adding OAuth scopes and installing the app to your
   workspace, which is more setup than a webhook -- only do this if you
   actually need those features.
+- **Schedule stopped?** GitHub disables scheduled workflows in a public
+  repo after 60 days with no repository activity. The `keepalive` job in
+  `.github/workflows/weekly_digest.yml` commits a timestamp to
+  `.github/keepalive` once the last commit is 45 days old, so the schedule
+  stays on. If it was already disabled, re-enable it from the Actions tab
+  (select the workflow -> **Enable workflow**) or `gh workflow enable
+  weekly_digest.yml`.
 - **Different schedule**: edit the `cron` expression in
   `.github/workflows/weekly_digest.yml` (fields are minute, hour,
   day-of-month, month, day-of-week; https://crontab.guru helps).

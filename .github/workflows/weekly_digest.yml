@@ -10,15 +10,20 @@ on:
   # testing the workflow without waiting for the schedule.
   workflow_dispatch: {}
 
+# Deny everything by default; each job asks only for what it needs.
+permissions: {}
+
 jobs:
   digest:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.11"
 
@@ -46,3 +51,41 @@ jobs:
           TIMEZONE: ${{ vars.TIMEZONE }}
           ANOMALY_THRESHOLD_HOURS: ${{ vars.ANOMALY_THRESHOLD_HOURS }}
         run: make run
+
+  # GitHub disables scheduled workflows in a public repo after 60 days with
+  # no repository activity, and the schedule then stops silently (this is
+  # what stopped the digest after Sep 21, 2026). Toggling the workflow's
+  # enabled state through the API is reported not to reset that clock, so
+  # this job makes a small commit to a marker file once the last commit on
+  # the default branch is KEEPALIVE_AFTER_DAYS old. Weekly runs mean the
+  # commit lands well before the 60-day cutoff.
+  keepalive:
+    needs: digest
+    # Scheduled runs only (they always run on the default branch). Runs even
+    # if the digest failed, so a bad week can't also kill the schedule.
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      KEEPALIVE_AFTER_DAYS: "45"
+      KEEPALIVE_FILE: .github/keepalive
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Commit a marker if the repo has gone quiet
+        run: |
+          last_commit=$(git log -1 --format=%ct)
+          age_days=$(( ($(date +%s) - last_commit) / 86400 ))
+          echo "Last commit was ${age_days} day(s) ago (threshold ${KEEPALIVE_AFTER_DAYS})."
+          if [ "${age_days}" -lt "${KEEPALIVE_AFTER_DAYS}" ]; then
+            echo "Recent activity found; no keepalive commit needed."
+            exit 0
+          fi
+          date -u +%Y-%m-%dT%H:%M:%SZ > "${KEEPALIVE_FILE}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "${KEEPALIVE_FILE}"
+          git commit -m "Keep scheduled digest workflow active"
+          git push
