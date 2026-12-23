@@ -14,44 +14,6 @@ on:
 permissions: {}
 
 jobs:
-  digest:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.11"
-
-      - name: Install dependencies
-        run: make install
-
-      - name: Run digest
-        env:
-          # Secrets: set these under Settings -> Secrets and variables ->
-          # Actions -> Secrets. Never store tokens/webhook URLs as plain
-          # repo Variables since those are visible in logs and to anyone
-          # with read access to the repo.
-          TOGGL_API_TOKEN: ${{ secrets.TOGGL_API_TOKEN }}
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-          # Non-secret config: set these under Settings -> Secrets and
-          # variables -> Actions -> Variables (repo or org level). They're
-          # not sensitive, so Variables (visible in the UI, easy to tweak
-          # without editing this file) are preferable to hardcoding them
-          # here -- but hardcoding here as plain env values is also fine if
-          # you'd rather have config changes show up in git history instead
-          # of being editable out-of-band.
-          TOGGL_WORKSPACE_ID: ${{ vars.TOGGL_WORKSPACE_ID }}
-          DIGEST_PERIOD_DAYS: ${{ vars.DIGEST_PERIOD_DAYS }}
-          TOGGL_PROJECT_IDS: ${{ vars.TOGGL_PROJECT_IDS }}
-          TIMEZONE: ${{ vars.TIMEZONE }}
-          ANOMALY_THRESHOLD_HOURS: ${{ vars.ANOMALY_THRESHOLD_HOURS }}
-        run: make run
-
   # GitHub disables scheduled workflows in a public repo after 60 days with
   # no repository activity, and the schedule then stops silently (this is
   # what stopped the digest after Sep 21, 2026). Toggling the workflow's
@@ -60,15 +22,14 @@ jobs:
   # the default branch is KEEPALIVE_AFTER_DAYS old. Weekly runs mean the
   # commit lands well before the 60-day cutoff.
   keepalive:
-    needs: digest
     # Scheduled runs only (they always run on the default branch). Runs even
     # if the digest failed, so a bad week can't also kill the schedule.
-    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
-      KEEPALIVE_AFTER_DAYS: "45"
+      KEEPALIVE_AFTER_DAYS: "0"
       KEEPALIVE_FILE: .github/keepalive
     steps:
       - name: Checkout
